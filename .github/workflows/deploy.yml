@@ -57,6 +57,31 @@ jobs:
 
       - name: Configure SSH authentication
         env:
+          SSH_PRIVATE_KEY_BASE64: ${{ secrets.SSH_PRIVATE_KEY_BASE64 }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          # Decode the private key
+          printf '%s' "$SSH_PRIVATE_KEY_BASE64" \
+            | base64 --decode \
+            | tr -d '\r' > ~/.ssh/deploy_key
+
+          chmod 600 ~/.ssh/deploy_key
+
+          # Configure trusted server host key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" \
+            | tr -d '\r' > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/known_hosts
+
+          # Validate the private key without exposing it
+          ssh-keygen -y -P "" -f ~/.ssh/deploy_key > /dev/null
+
+          echo "SSH private key validated successfully."
+
+        env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
