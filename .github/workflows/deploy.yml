@@ -81,23 +81,6 @@ jobs:
 
           echo "SSH private key validated successfully."
 
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-
-          printf '%s\n' "$SSH_PRIVATE_KEY" \
-            | tr -d '\r' > ~/.ssh/deploy_key
-
-          chmod 600 ~/.ssh/deploy_key
-
-          printf '%s\n' "$SSH_KNOWN_HOSTS" \
-            | tr -d '\r' > ~/.ssh/known_hosts
-
-          chmod 600 ~/.ssh/known_hosts
-
       - name: Upload application through SFTP
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
