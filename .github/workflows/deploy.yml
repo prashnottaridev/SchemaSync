@@ -1,0 +1,112 @@
+
+name: SchemaSync Deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schemasync-deployment
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Detect project file
+        id: project
+        shell: bash
+        run: |
+          mapfile -t projects < <(find . -name '*.csproj')
+
+          if [ "${#projects[@]}" -ne 1 ]; then
+            echo "Expected exactly one .csproj file."
+            printf '%s\n' "${projects[@]}"
+            exit 1
+          fi
+
+          echo "path=${projects[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore dependencies
+        env:
+          PROJECT_PATH: ${{ steps.project.outputs.path }}
+        run: dotnet restore "$PROJECT_PATH" -r win-x64
+
+      - name: Publish application
+        env:
+          PROJECT_PATH: ${{ steps.project.outputs.path }}
+        run: |
+          dotnet publish "$PROJECT_PATH" \
+            --configuration Release \
+            --runtime win-x64 \
+            --self-contained true \
+            --no-restore \
+            --output ./publish
+
+      - name: Configure SSH authentication
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" \
+            | tr -d '\r' > ~/.ssh/deploy_key
+
+          chmod 600 ~/.ssh/deploy_key
+
+          printf '%s\n' "$SSH_KNOWN_HOSTS" \
+            | tr -d '\r' > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload application through SFTP
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+        run: |
+          RELEASE_ID="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          printf '%s\n' "$GITHUB_SHA" > release.ready
+
+          sftp \
+            -i ~/.ssh/deploy_key \
+            -P "$SSH_PORT" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o HostKeyAlgorithms=ssh-ed25519 \
+            -b - \
+            "$SSH_USERNAME@$SSH_HOST" <<EOF
+          mkdir /incoming/$RELEASE_ID
+          mkdir /incoming/$RELEASE_ID/publish
+          put -r ./publish/* /incoming/$RELEASE_ID/publish/
+          put release.ready /incoming/$RELEASE_ID/release.ready
+          EOF
+
+          echo "Upload completed successfully."
+
+      - name: Clean up SSH credentials
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
+
+      - name: Deployment summary
+        run: |
+          echo "## SchemaSync Upload Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release: $GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Branch: $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
