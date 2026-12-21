@@ -1,0 +1,19 @@
+{
+  "profiles": {
+    "Dev": { "file": "NotificationWebAPI/Pal.NotificationWebAPI/appsettings.json", "key": "ConnectionStrings:NotificationDb" },
+    "WebApi": { "file": "WebAPI/Pal.WebAPI/App_Data/dataSettings.json", "key": "DataConnectionString" },
+    "Admin": { "file": "Pal.Web.Admin/App_Data/dataSettings.json", "key": "DataConnectionString" },
+    "Audit": { "file": "NotificationWebAPI/Pal.NotificationWebAPI/appsettings.json", "key": "ConnectionStrings:AuditDb" },
+    "Production": {},
+    "ProductionAudit": {}
+  },
+  "projects": {
+    "NotificationAPI": [
+      { "profile": "Dev", "production": "Production", "scan": ["NotificationWebAPI/Pal.NotificationWebAPI"] },
+      { "profile": "Audit", "production": "ProductionAudit", "context": "NotificationWebAPI/Pal.NotificationWebAPI/Data/AuditDbContext.cs" }
+    ],
+    "WebAPI": [{ "profile": "WebApi", "production": "Production", "scan": ["WebAPI/Pal.WebAPI"] }],
+    "Admin": [{ "profile": "Admin", "production": "Production", "scan": ["Pal.Web.Admin"] }],
+    "Domain": [{ "profile": "Dev", "production": "Production", "all": true }]
+  }
+}
